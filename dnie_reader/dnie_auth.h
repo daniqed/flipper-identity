@@ -58,6 +58,9 @@ typedef struct {
 
 void dnie_auth_reset(DnieAuth* a); // libera y deja todo en "no comprobado"
 
+// Whether there is heap for reading the SOD right now
+bool dnie_auth_sod_fits(void);
+
 // Lee SOD y DG14 y comprueba DG1 y DG14. Dentro del callback del poller, app eMRTD seleccionada.
 void dnie_auth_read(
     DnieTransport* poller,

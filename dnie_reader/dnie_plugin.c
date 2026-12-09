@@ -30,7 +30,7 @@ static const DniePluginInfo PLUGINS[DniePluginCount] = {
     [DniePluginEcc] =
         {.path = APP_ASSETS_PATH("plugins/dnie_ecc.fal"),
          .min_block = 18 * 1024,
-         .min_free = 44 * 1024}, // incluye la pila de 8 KB de las cuentas de curva
+         .min_free = 30 * 1024}, // 17.7 KB loaded + 2 KB curve stack + mbedtls
 };
 
 DniePluginStatus dnie_plugin_open(DniePlugin* plugin, DniePluginId id) {

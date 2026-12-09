@@ -11,7 +11,7 @@
 #define TAG   "DniePace"
 #define SW_OK 0x9000
 
-#define DNIE_ECC_STACK_SIZE (8 * 1024) // mbedtls ECP usa bastante pila
+#define DNIE_ECC_STACK_SIZE (2 * 1024) // measured: each PACE operation uses about 1.1 KB
 #define DNIE_RX_SIZE        160
 
 static const uint8_t ID_PACE_PREFIX[] = {0x04, 0x00, 0x7F, 0x00, 0x07, 0x02, 0x02, 0x04};
@@ -111,8 +111,8 @@ static int dnie_ecc_run(DnieEccCtx* c, DnieEccOp op, uint32_t* elapsed_ms) {
     c->op = op;
     c->ret = -1;
     // Sin un hueco para la pila del hilo (+ margen para mbedtls) el malloc colgaria el Flipper
-    if(memmgr_heap_get_max_free_block() < DNIE_ECC_STACK_SIZE + 2048 ||
-       memmgr_get_free_heap() < DNIE_ECC_STACK_SIZE + 8192) {
+    if(memmgr_heap_get_max_free_block() < DNIE_ECC_STACK_SIZE + 256 ||
+       memmgr_get_free_heap() < DNIE_ECC_STACK_SIZE + 6144) {
         FURI_LOG_E(
             TAG,
             "Sin memoria para ECC (libre %u, bloque %u)",

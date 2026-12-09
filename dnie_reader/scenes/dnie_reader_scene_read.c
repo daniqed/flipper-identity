@@ -194,6 +194,13 @@ static NfcCommand dnie_scene_read_poller_callback(NfcGenericEvent event, void* c
 
         // Paso D: autenticidad (SOD con los hashes firmados + DG14)
         dnie_scene_read_progress(DNIE_PACE_STEPS + 2, app);
+        // With the curve plugin still loaded the SOD may not fit. The plugin is only needed for
+        // the Chip Authentication from here on, so the SOD wins: unload it and let the Chip
+        // Authentication report that there was no memory for it.
+        if(ecc && !dnie_auth_sod_fits()) {
+            dnie_plugin_close(&app->ecc);
+            ecc = NULL;
+        }
         dnie_auth_read(tr, &sm, app->dg1, app->dg1_len, &app->auth);
 
         // Paso E: foto (DG2) volcada a la SD, hasheandola por el camino
@@ -279,6 +286,13 @@ void dnie_scene_read_on_enter(void* context) {
     dnie_sound_stop(); // por si sigue sonando el himno de la lectura anterior
     app->used_bac = false;
     app->bac_result = DnieBacOk;
+    // Curve plugin before nfc_alloc: otherwise the NFC instance may split the only heap block
+    // large enough for it, and it fails to load even with plenty of free heap. It cannot be
+    // loaded from the poller thread; if it does not fit, the read goes on and the poller
+    // decides (BAC or a notice on the result screen).
+    app->ecc_status = dnie_plugin_open_ecc(&app->ecc);
+    // The NFC instance only lives while reading, so its 9 KB are free for the photo and anthem
+    app->nfc = nfc_alloc();
     // Primero detectar el tipo de chip (DNIe: 4B; pasaportes: 4A o 4B)
     app->scanner = nfc_scanner_alloc(app->nfc);
     nfc_scanner_start(app->scanner, dnie_scene_read_scanner_callback, app);
@@ -296,9 +310,6 @@ bool dnie_scene_read_on_event(void* context, SceneManagerEvent event) {
                 nfc_scanner_free(app->scanner);
                 app->scanner = NULL;
             }
-            // Antes de arrancar el poller: desde su hilo no se puede cargar. Si no cabe, la
-            // lectura sigue y el poller decide (BAC o aviso en la pantalla de resultado).
-            app->ecc_status = dnie_plugin_open_ecc(&app->ecc);
             app->poller = nfc_poller_alloc(app->nfc, app->protocol);
             nfc_poller_start(app->poller, dnie_scene_read_poller_callback, app);
             consumed = true;
@@ -309,6 +320,14 @@ bool dnie_scene_read_on_event(void* context, SceneManagerEvent event) {
             // El poller ya no usa el plugin de curva: fuera antes de cargar el siguiente
             bool ecc_missing = app->ecc_status != DniePluginOk;
             dnie_plugin_close(&app->ecc);
+            // The poller and the NFC instance go too: their memory is for the photo and anthem
+            if(app->poller) {
+                nfc_poller_stop(app->poller);
+                nfc_poller_free(app->poller);
+                app->poller = NULL;
+            }
+            nfc_free(app->nfc);
+            app->nfc = NULL;
 
             // Ya sin radio: firma y cadena CSCA. El plugin se descarga al terminar y despues se
             // libera el SOD, asi la foto (que carga su propio plugin) tiene la memoria libre.
@@ -371,6 +390,10 @@ void dnie_scene_read_on_exit(void* context) {
         app->poller = NULL;
     }
     dnie_plugin_close(&app->ecc); // ya no hay poller que lo use
+    if(app->nfc) {
+        nfc_free(app->nfc);
+        app->nfc = NULL;
+    }
     dnie_auth_compact(&app->auth); // por si salimos con Atras a media lectura
     notification_message(app->notifications, &sequence_blink_stop); // por si salimos con Atras
     widget_reset(app->widget);

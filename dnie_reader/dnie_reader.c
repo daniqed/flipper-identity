@@ -26,7 +26,6 @@ static DnieApp* dnie_app_alloc(void) {
     if(!app) return NULL;
     memset(app, 0, sizeof(DnieApp));
 
-    app->nfc = nfc_alloc();
     app->notifications = furi_record_open(RECORD_NOTIFICATION);
 
     app->view_dispatcher = view_dispatcher_alloc();
@@ -88,7 +87,7 @@ static void dnie_app_free(DnieApp* app) {
     scene_manager_free(app->scene_manager);
     view_dispatcher_free(app->view_dispatcher);
 
-    nfc_free(app->nfc);
+    if(app->nfc) nfc_free(app->nfc);
     dnie_sound_stop(); // corta el himno al instante
     dnie_photo_wipe(); // por si quedo alguna foto en claro
     furi_record_close(RECORD_NOTIFICATION);

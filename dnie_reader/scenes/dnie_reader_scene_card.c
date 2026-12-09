@@ -31,7 +31,8 @@ static uint32_t ceil_shift(uint32_t v, uint32_t s) {
 // En *largest devuelve el mayor bloque contiguo que pedira (el buffer de la imagen).
 static size_t decode_need(const DnieJ2kInfo* j, uint16_t min_h, size_t prefix, size_t* largest) {
     uint32_t w = j->width, h = j->height;
-    for(int r = 0; r <= j->levels; r++) {
+    int r = 0;
+    for(; r <= j->levels; r++) {
         uint32_t rh = ceil_shift(j->height, (uint32_t)(j->levels - r));
         w = ceil_shift(j->width, (uint32_t)(j->levels - r));
         h = rh;
@@ -39,7 +40,10 @@ static size_t decode_need(const DnieJ2kInfo* j, uint16_t min_h, size_t prefix, s
     }
     *largest = (size_t)w * h * 4;
     if(prefix > *largest) *largest = prefix;
-    return (size_t)w * h * 4 + (size_t)((w + 1) / 2) * ((h + 1) / 2) * 4 + prefix + 4096;
+    // With r > 0 no subband (nor its code-block) is larger than half the image
+    size_t cb_w = r > 0 ? (w + 1) / 2 : w, cb_h = r > 0 ? (h + 1) / 2 : h;
+    // Code-block (int32), its T1 flags, and 1 KB for the code-block list and tag trees
+    return (size_t)w * h * 4 + cb_w * cb_h * 4 + (cb_w + 2) * (cb_h + 2) + prefix + 1024;
 }
 
 // ---------------------------------------------------------------------------
@@ -156,8 +160,10 @@ static void card_decode_j2k(DnieApp* app, const DnieFotoApi* foto) {
                 max_block,
                 memmgr_get_free_heap());
             // Total libre suficiente Y un hueco contiguo para el buffer grande
+            // The margin applies to the total; the block only has to hold the large buffer,
+            // and every allocation checks the heap again through dnie_malloc
             if(need + CARD_HEAP_MARGIN > memmgr_get_free_heap() ||
-               largest + CARD_HEAP_MARGIN > max_block) {
+               largest + DNIE_MEM_BLOCK_MARGIN > max_block) {
                 app->photo_decode_result = DnieJ2kErrorMemory;
                 break; // probar con una altura menor
             }

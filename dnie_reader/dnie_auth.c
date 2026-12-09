@@ -42,6 +42,12 @@ static DnieCheck check_hash(const DnieSod* sod, uint8_t dg, const uint8_t* data,
     return memcmp(h, expected, dnie_hash_len(sod->lds_hash)) == 0 ? DnieCheckOk : DnieCheckFail;
 }
 
+bool dnie_auth_sod_fits(void) {
+    // The Chip Authentication that follows checks its own memory and is skipped if it doesn't fit
+    return memmgr_heap_get_max_free_block() >= DNIE_SOD_MAX + 2048 &&
+           memmgr_get_free_heap() >= DNIE_SOD_MAX + 10240;
+}
+
 void dnie_auth_read(
     DnieTransport* poller,
     DnieSm* sm,
@@ -52,8 +58,7 @@ void dnie_auth_read(
     size_t total;
 
     // EF.SOD (solo si hay memoria: es opcional, la lectura sigue sin el)
-    if(memmgr_heap_get_max_free_block() < DNIE_SOD_MAX + 2048 ||
-       memmgr_get_free_heap() < DNIE_SOD_MAX + 16384) {
+    if(!dnie_auth_sod_fits()) {
         FURI_LOG_E(TAG, "Sin memoria para el SOD (libre %u)", memmgr_get_free_heap());
         a->sod_status.result = DnieLdsErrorSink;
         return;
